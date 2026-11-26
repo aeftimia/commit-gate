@@ -1,0 +1,29 @@
+# commit-gate's gitleaks configuration: gitleaks' own rules plus generic ones. A project adds its own [[rules]] and
+# [[allowlists]] tables with the hooks' --gitleaks-config argument; they are read after this file.
+title = "commit-gate"
+minVersion = "v8.30.1"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "secret-file-name"
+description = "A file named like a secret or a key file"
+path = '''(^|/)(\.env(\..+)?|\.netrc|id_rsa.*|id_ed25519.*|.*\.pem|.*\.key|.*_key)$'''
+
+[[rules]]
+id = "gitleaks-ignore-file"
+description = "A .gitleaksignore file, which would let later findings through"
+path = '''(^|/)\.gitleaksignore$'''
+
+[[rules]]
+id = "openai-style-key"
+description = "An OpenAI-style key (sk-...), including project and service keys the built-in rule needs a marker for"
+regex = '''\bsk-[A-Za-z0-9_-]{20,}'''
+keywords = ["sk-"]
+
+[[rules]]
+id = "runpod-key"
+description = "A RunPod API key"
+regex = '''\brpa_[A-Za-z0-9]{20,}'''
+keywords = ["rpa_"]

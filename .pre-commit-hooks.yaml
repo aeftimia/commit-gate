@@ -1,0 +1,42 @@
+# Every hook reads git's own objects, not a file list. The pre-push hooks run only through git's pre-push hook
+# `commit-gate pre-push` (README: install), which hands them every pushed ref.
+- id: withheld-terms
+  name: withheld terms (staged files)
+  entry: commit-gate terms pre-commit
+  language: python
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]
+- id: withheld-terms-message
+  name: withheld terms (commit message)
+  entry: commit-gate terms commit-msg
+  language: python
+  always_run: true
+  stages: [commit-msg]
+- id: withheld-terms-push
+  name: withheld terms (every commit and ref the push may publish)
+  entry: commit-gate terms pre-push
+  language: python
+  pass_filenames: false
+  always_run: true
+  stages: [pre-push]
+- id: gitleaks
+  name: gitleaks (staged changes)
+  entry: commit-gate gitleaks pre-commit
+  language: python
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]
+- id: gitleaks-message
+  name: gitleaks (commit message)
+  entry: commit-gate gitleaks commit-msg
+  language: python
+  always_run: true
+  stages: [commit-msg]
+- id: gitleaks-push
+  name: gitleaks (every commit and ref the push may publish)
+  entry: commit-gate gitleaks pre-push
+  language: python
+  pass_filenames: false
+  always_run: true
+  stages: [pre-push]

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "commit-gate"
+version = "0.1.0"
+description = "pre-commit hooks that keep withheld terms and secrets out of commits and pushes, with a pre-push hook that reads every pushed ref."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+# `commit-gate pre-push` runs pre-commit's pre-push stage itself.
+dependencies = ["pre-commit==4.7.0"]
+
+[project.scripts]
+commit-gate = "commit_gate.cli:entry"
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "pyyaml==6.0.3", "ruff==0.17.5", "shellcheck-py==0.11.0.1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+commit_gate = ["gitleaks.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 160
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "BLE", "S110", "S112", "PLW1510"]
+ignore = ["E731"]
