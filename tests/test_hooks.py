@@ -198,7 +198,7 @@ def stub_gitleaks(tmp_path, monkeypatch):
     stub.write_text(f'#!/bin/sh\necho "$*" >> {log}\nif [ "$1" = stdin ]; then\n  input=$(cat)\n  echo "  $input" >> {log}\n'
                     '  case $input in *LEAK*) exit 1;; esac\nfi\nexit 0\n')
     stub.chmod(0o755)
-    monkeypatch.setattr(gitleaks, 'binary', lambda: stub)
+    monkeypatch.setattr(gitleaks, 'binary', lambda directory: stub)
     return log
 
 
@@ -245,3 +245,31 @@ def test_installing_replaces_a_linked_hook_without_writing_through_it(repo, tmp_
     assert cli.main(['install-pre-push']) == 0
     assert not hook.is_symlink() and 'commit_gate pre-push' in hook.read_text()
     assert target.read_text() == '#!/bin/sh\nexit 0\n'
+
+
+def test_a_remote_pushing_elsewhere_than_it_fetches_from_has_all_history_read(repo, tmp_path):
+    # origin's tracking branches say what the fetch URL has; a separate pushurl may have nothing.
+    commit(repo, 'notes.md', f'{TERM}\n')
+    run(repo, 'push', '-q', '--no-verify', 'origin', 'main')
+    run(repo, 'fetch', '-q', 'origin')
+    public = tmp_path / 'public.git'
+    run(tmp_path, 'init', '-q', '--bare', str(public))
+    run(repo, 'remote', 'set-url', '--push', 'origin', str(public))
+    run(repo, 'commit', '-q', '--allow-empty', '-m', 'clean')
+    assert refused(attempt(repo, 'push', 'origin', 'main'), 'notes.md:1 matches withheld term 1')
+    assert attempt(public, 'branch').stdout == ''
+
+
+def test_submodule_paths_are_read_whatever_diff_ignore_submodules_says(repo):
+    run(repo, 'config', 'diff.ignoreSubmodules', 'all')
+    head = attempt(repo, 'rev-parse', 'HEAD').stdout.strip()
+    run(repo, 'update-index', '--add', '--cacheinfo', f'160000,{head},vendor/{TERM}')
+    assert refused(attempt(repo, 'commit', '-m', 'x'), f'the path vendor/{TERM}:1')
+
+
+def test_the_cached_gitleaks_archive_is_checked_on_every_run(tmp_path, monkeypatch):
+    asset, _ = gitleaks.RELEASES[(gitleaks.platform.system(), gitleaks.platform.machine())]
+    monkeypatch.setattr(gitleaks, 'CACHE', tmp_path)
+    (tmp_path / asset).write_bytes(b'not the release')
+    with pytest.raises(RuntimeError, match='does not match the published SHA-256'):
+        gitleaks.binary(tmp_path)

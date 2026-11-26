@@ -75,7 +75,8 @@ def changed_blobs(root, *diff):
 
     A submodule entry has no blob here, only its path: its id is given as None. Paths are read as bytes and decoded with
     surrogateescape, so a name that is not UTF-8 reaches `blob_problems` (which refuses it) instead of crashing the hook."""
-    out = git(root, *diff, '--raw', '-z', '--no-renames', '--diff-filter=ACMT', text=False)
+    # --ignore-submodules=none: diff.ignoreSubmodules=all would otherwise hide submodule entries, and their paths.
+    out = git(root, *diff, '--raw', '-z', '--no-renames', '--diff-filter=ACMT', '--ignore-submodules=none', text=False)
     fields = out.split(b'\0')
     blobs = set()
     for meta, path in zip(fields[0::2], fields[1::2], strict=False):  # `-z` output ends in a NUL: one empty field is left over
@@ -162,16 +163,26 @@ class Push:
         return [name for local_ref, local_id, remote_ref, _ in self.updates if not ZERO_ID.fullmatch(local_id) for name in (local_ref, remote_ref)]
 
 
-def unpushed(push):
+def tracks_push_target(root, remote):
+    """Whether `remote`'s tracking branches show what its push target has: it is a configured remote whose push URL is the URL
+    it is fetched from. A remote given as a URL is not configured, and one with a separate `pushurl` pushes somewhere its
+    tracking branches were never read from."""
+    if remote not in git(root, 'remote').split():
+        return False
+    return git(root, 'remote', 'get-url', '--push', '--all', remote).split() == git(root, 'remote', 'get-url', '--all', remote).split()
+
+
+def unpushed(root, push):
     """`git rev-list`/`git log` arguments for every commit a push may publish: whatever a pushed object, any local branch, tag or
     HEAD, or any remote's tracking branch (`git push origin mirror/feat:feat`) reaches that the destination's own tracking
-    branches did not have when last fetched. More than the push adds (another unpushed branch too), never less. A remote never
-    fetched (or a URL) has no tracking branches, so all history is read."""
-    return ['--branches', '--tags', 'HEAD', '--remotes', *push.objects, '--not', f'--remotes={push.remote}']
+    branches did not have when last fetched. More than the push adds (another unpushed branch too), never less. When those
+    tracking branches do not show the push target (`tracks_push_target`), or the remote was never fetched, all history is read."""
+    exclude = ['--not', f'--remotes={push.remote}'] if tracks_push_target(root, push.remote) else []
+    return ['--branches', '--tags', 'HEAD', '--remotes', *push.objects, *exclude]
 
 
 def pushed_commits(root, push):
-    return git(root, 'rev-list', *unpushed(push)).split()
+    return git(root, 'rev-list', *unpushed(root, push)).split()
 
 
 def tag_chain(root, sha):

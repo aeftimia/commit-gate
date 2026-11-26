@@ -1,4 +1,4 @@
-"""gitleaks, pinned: the release binary (fetched once, checked against its published SHA-256) and how each stage runs it.
+"""gitleaks, pinned: the release binary (fetched once, checked against its published SHA-256 on every run) and how each stage runs it.
 
 The configuration is this package's `gitleaks.toml` (gitleaks' own rules plus generic ones), followed by the project's own
 `[[rules]]` and `[[allowlists]]` tables, if it gives a file of them.
@@ -33,19 +33,24 @@ PROJECT_TABLES = {'rules', 'allowlists'}
 FLAGS = ['--no-banner', '--redact', '--verbose', '--ignore-gitleaks-allow', '--gitleaks-ignore-path=/dev/null']
 
 
-def binary():
-    """The pinned gitleaks for this machine, fetched into CACHE the first time. An unlisted platform raises KeyError."""
+def binary(directory):
+    """The pinned gitleaks for this machine, extracted into `directory` for this run. The release archive is fetched into CACHE
+    the first time and checked against its published SHA-256 on every run, so a cached copy changed since is refused too. An
+    unlisted platform raises KeyError."""
     asset, sha256 = RELEASES[(platform.system(), platform.machine())]
-    path = CACHE / f'gitleaks-{VERSION}' / 'gitleaks'
-    if not path.exists():
+    archive_path = CACHE / asset
+    if not archive_path.exists():
         with urllib.request.urlopen(DOWNLOAD + asset, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
             data = response.read()
-        if hashlib.sha256(data).hexdigest() != sha256:
-            raise RuntimeError(f'{asset} does not match its published SHA-256; not used')
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(fileobj=io.BytesIO(data)) as archive:
-            path.write_bytes(archive.extractfile('gitleaks').read())
-        path.chmod(0o755)
+        archive_path.parent.mkdir(parents=True, exist_ok=True)
+        archive_path.write_bytes(data)
+    data = archive_path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != sha256:
+        raise RuntimeError(f'{archive_path} does not match the published SHA-256 of {asset}; not used (delete it to fetch it again)')
+    path = Path(directory) / 'gitleaks'
+    with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+        path.write_bytes(archive.extractfile('gitleaks').read())
+    path.chmod(0o755)
     return path
 
 
@@ -66,7 +71,7 @@ RUNS = {
     'pre-commit': lambda root: [(['git', '--pre-commit', '--staged'], None)],
     'commit-msg': lambda root, message_file: [(['stdin'], message_text(root, message_file))],
     # `git log -p` shows no diff for a merge unless asked: first-parent reads what a merge (and its conflict resolution) brings in.
-    'pre-push': lambda root, push: [(['git', '--log-opts=' + ' '.join(['--diff-merges=first-parent', *unpushed(push)])], None),
+    'pre-push': lambda root, push: [(['git', '--log-opts=' + ' '.join(['--diff-merges=first-parent', *unpushed(root, push)])], None),
                                     (['stdin'], '\n'.join(text for _, text in pushed_texts(root, push)))],
 }
 
@@ -77,11 +82,12 @@ def problems(root, stage, project_tables, *args):
     if ignore.exists():
         return [f'{ignore} exists, and gitleaks would let what it lists through; remove it']
     found = []
-    with tempfile.NamedTemporaryFile('w', suffix='.toml') as merged:
-        merged.write(config(project_tables))
-        merged.flush()
+    with tempfile.TemporaryDirectory() as directory:
+        merged = Path(directory) / 'gitleaks.toml'
+        merged.write_text(config(project_tables))
+        program = binary(directory)
         for arguments, text in RUNS[stage](root, *args):
-            done = subprocess.run([str(binary()), *arguments, f'--config={merged.name}', *FLAGS], cwd=root, input=text, text=True,
+            done = subprocess.run([str(program), *arguments, f'--config={merged}', *FLAGS], cwd=root, input=text, text=True,
                                   check=False)  # the exit code is read below
             if done.returncode != 0:
                 found.append(f'gitleaks {arguments[0]} exited {done.returncode}: see its findings above')

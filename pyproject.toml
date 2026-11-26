@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "commit-gate"
-version = "0.1.0"
+version = "0.1.1"
 description = "pre-commit hooks that keep withheld terms and secrets out of commits and pushes, with a pre-push hook that reads every pushed ref."
 readme = "README.md"
 license = "MIT"

@@ -1,5 +1,5 @@
 # commit-gate's gitleaks configuration: gitleaks' own rules plus generic ones. A project adds its own [[rules]] and
-# [[allowlists]] tables with the hooks' --gitleaks-config argument; they are read after this file.
+# [[allowlists]] tables with the gitleaks hooks' --config argument; they are read after this file.
 title = "commit-gate"
 minVersion = "v8.30.1"
 

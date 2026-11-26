@@ -6,8 +6,8 @@ git pre-push hook that shows the hooks every pushed ref.
 - **Withheld terms**: regular expressions, one per line, in an untracked file of the main checkout. The default is
   `.claude/commit-gate-terms.txt`, set with `--terms-file`; linked worktrees use the main checkout's copy. The repository
   never names them. With no terms file, every commit and push is refused.
-- **Secrets**: [gitleaks](https://github.com/gitleaks/gitleaks) 8.30.1. The release binary is fetched once into
-  `~/.cache/commit-gate` and checked against its published SHA-256. The rules are gitleaks' own plus a few generic ones
+- **Secrets**: [gitleaks](https://github.com/gitleaks/gitleaks) 8.30.1. The release archive is fetched once into
+  `~/.cache/commit-gate` and checked against its published SHA-256 on every run. The rules are gitleaks' own plus a few generic ones
   (`src/commit_gate/gitleaks.toml`). A project adds its own `[[rules]]` and `[[allowlists]]` with `--config`.
   `gitleaks:allow` comments are ignored, and a `.gitleaksignore` at the top of the checkout refuses the run.
 
@@ -45,7 +45,7 @@ In the project's `.pre-commit-config.yaml`:
 default_install_hook_types: [pre-commit, commit-msg]  # pre-push: `commit-gate install-pre-push`
 repos:
   - repo: https://github.com/aeftimia/commit-gate
-    rev: v0.1.0
+    rev: <commit SHA of the release tag>  # v0.1.1
     hooks:
       - id: withheld-terms
       - id: withheld-terms-message
@@ -56,11 +56,13 @@ repos:
       - id: gitleaks-push
 ```
 
-Pass `args: [--config, .gitleaks.toml]` to the gitleaks hooks if you add your own tables. Then, once per clone, from the
+Pin the commit SHA rather than the tag (`git ls-remote https://github.com/aeftimia/commit-gate refs/tags/v0.1.1^{}` gives it), so a moved
+tag cannot change what runs; pre-commit accepts a SHA as `rev` and the comment keeps the tag readable. Pass `args: [--config, .gitleaks.toml]`
+to the gitleaks hooks if you add your own tables. Then, once per clone, from the
 main checkout, in an environment that has commit-gate (it brings pre-commit 4.7.0):
 
 ```bash
-pip install 'commit-gate @ git+https://github.com/aeftimia/commit-gate@v0.1.0'
+pip install 'commit-gate @ git+https://github.com/aeftimia/commit-gate@<the same commit SHA>'
 pre-commit install
 commit-gate install-pre-push
 ```
@@ -81,10 +83,13 @@ refuse to run without it. `core.hooksPath` must be unset (pre-commit requires th
   a commit hook leaves the push read.
 - With `git commit -v -m`, `commit.verbose` or `--cleanup=scissors`, git also cuts at a bare scissors line. The text after it
   is still read, which reads more than is recorded.
-- A push to a remote never fetched, or to a URL, reads all history: the remote has no tracking branches to exclude.
+- A push reads all history when the destination's tracking branches cannot say what it has: a remote never fetched, a URL,
+  or a remote whose push URL differs from the URL it is fetched from (`remote.<name>.pushurl`).
 - A term is matched line by line. A term split across lines, or encoded (base64 and the like), is not found by the terms
   hook. gitleaks decodes some encodings.
 - gitleaks finds what its rules describe. Its own filters drop some low-entropy strings.
+- commit-gate pins pre-commit 4.7.0 and gitleaks 8.30.1, but not the packages pre-commit itself depends on: pip resolves
+  those when pre-commit builds the hook environment.
 - Only what git pushes is read. Bundles, patches mailed out, or files uploaded another way are outside its reach.
 
 ## Development
